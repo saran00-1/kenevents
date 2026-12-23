@@ -1,11 +1,13 @@
 import jwt from 'jsonwebtoken';
-import { getOne } from '../config/db.js';
+import { getOne, query } from '../config/db.js';
 import {
   SESSION_COOKIE_NAME,
   CSRF_COOKIE_NAME,
   findActiveSession,
+  revokeAllUserSessions,
   clearSessionCookies,
   logSecurityEvent,
+  getAdminEmails,
 } from '../utils/security.js';
 
 const STATE_CHANGING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -21,6 +23,36 @@ export const protect = async (req, res, next) => {
         clearSessionCookies(res);
         logSecurityEvent(req, 'SESSION_EXPIRED_OR_REVOKED');
         return res.status(401).json({ success: false, message: 'Session expired. Please sign in again.' });
+      }
+
+      // Immediately invalidate session if user's DB role changed since session issuance
+      if (session.role_at_issue && session.role_at_issue !== session.role) {
+        await revokeAllUserSessions(session.uid);
+        clearSessionCookies(res);
+        logSecurityEvent(req, 'SESSION_ROLE_MISMATCH_REVOKED', {
+          userId: session.uid,
+          email: session.email,
+          meta: { roleAtIssue: session.role_at_issue, currentRole: session.role },
+        });
+        return res.status(401).json({ success: false, message: 'Your permissions changed. Please sign in again.' });
+      }
+
+      // Real-time ADMIN_EMAILS revocation check for Google-authenticated admin sessions
+      if (
+        session.role === 'admin' &&
+        session.auth_provider === 'google' &&
+        getAdminEmails().length > 0 &&
+        !getAdminEmails().includes(String(session.email || '').trim().toLowerCase())
+      ) {
+        await query("UPDATE users SET role = 'customer' WHERE id = $1", [session.uid]);
+        await revokeAllUserSessions(session.uid);
+        clearSessionCookies(res);
+        logSecurityEvent(req, 'ADMIN_ROLE_REVOKED', {
+          userId: session.uid,
+          email: session.email,
+          meta: { reason: 'Removed from ADMIN_EMAILS during active session' },
+        });
+        return res.status(403).json({ success: false, message: 'Administrator access has been revoked.' });
       }
 
       // Double-submit CSRF check on state-changing cookie-authenticated requests

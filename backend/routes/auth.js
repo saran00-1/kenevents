@@ -12,17 +12,12 @@ import {
   clearSessionCookies,
   logSecurityEvent,
   ensureCsrfCookie,
+  getAdminEmails,
 } from '../utils/security.js';
+import { logAdminAction } from '../utils/audit.js';
 
 const router = express.Router();
 const googleClient = new OAuth2Client();
-
-function getAdminEmails() {
-  return String(process.env.ADMIN_EMAILS || '')
-    .split(',')
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-}
 
 function serializeUser(u) {
   return {
@@ -68,12 +63,12 @@ router.post('/google', async (req, res) => {
       return res.status(401).json({ success: false, message: 'Invalid or expired Google credential' });
     }
 
-    if (!payload?.email || !payload.email_verified) {
+    if (!payload?.email || payload.email_verified !== true) {
       logSecurityEvent(req, 'GOOGLE_LOGIN_UNVERIFIED_EMAIL', { email: payload?.email || null });
       return res.status(401).json({ success: false, message: 'Google email is not verified' });
     }
 
-    const email = payload.email.toLowerCase();
+    const email = String(payload.email).trim().toLowerCase();
     const isConfiguredAdmin = getAdminEmails().includes(email);
     let user = await getOne('SELECT * FROM users WHERE LOWER(email) = $1', [email]);
 
@@ -92,8 +87,30 @@ router.post('/google', async (req, res) => {
         logSecurityEvent(req, 'LOGIN_DEACTIVATED_ACCOUNT', { userId: user.id, email });
         return res.status(403).json({ success: false, message: 'This account has been deactivated' });
       }
-      // Elevate ONLY if explicitly listed in trusted server-side ADMIN_EMAILS; never trust frontend role
-      const nextRole = isConfiguredAdmin ? (user.role === 'super_admin' ? 'super_admin' : 'admin') : user.role;
+      // Strictly synchronize role with trusted server-side ADMIN_EMAILS.
+      // Never trust frontend role. If removed from ADMIN_EMAILS, immediately demote & revoke old sessions.
+      const wasAdmin = user.role === 'admin';
+      const nextRole =
+        user.role === 'super_admin'
+          ? 'super_admin'
+          : isConfiguredAdmin
+          ? 'admin'
+          : wasAdmin
+          ? 'customer'
+          : user.role;
+
+      if (wasAdmin && nextRole === 'customer') {
+        await revokeAllUserSessions(user.id);
+        logSecurityEvent(req, 'ADMIN_ROLE_REVOKED', {
+          userId: user.id,
+          email,
+          meta: { reason: 'Removed from ADMIN_EMAILS' },
+        });
+        await logAdminAction({ user: { id: user.id, email } }, 'ADMIN_ROLE_REVOKED', 'user', user.id, {
+          reason: 'Removed from ADMIN_EMAILS',
+        });
+      }
+
       const rows = await query(
         `UPDATE users
          SET name = COALESCE(NULLIF($1, ''), name),

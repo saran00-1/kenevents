@@ -14,6 +14,13 @@ export function isProduction() {
   return process.env.NODE_ENV === 'production' || process.env.RENDER === 'true';
 }
 
+export function getAdminEmails() {
+  return String(process.env.ADMIN_EMAILS || '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+}
+
 export function cookieOptions(httpOnly = true, maxAge = SESSION_TTL_MS) {
   const prod = isProduction();
   const sameSite = prod ? (process.env.COOKIE_SAMESITE || 'none') : 'lax';

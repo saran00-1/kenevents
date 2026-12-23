@@ -1,6 +1,8 @@
 import express from 'express';
-import { query } from '../config/db.js';
+import { query, getOne } from '../config/db.js';
 import { protect, adminOnly } from '../middleware/auth.js';
+import { revokeAllUserSessions, logSecurityEvent } from '../utils/security.js';
+import { logAdminAction } from '../utils/audit.js';
 
 const router = express.Router();
 
@@ -130,6 +132,34 @@ router.get('/security-events', protect, adminOnly, async (req, res) => {
        LIMIT 100`
     );
     res.json({ success: true, data: events });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// POST /api/admin/admins/:id/revoke — immediately demote an admin & revoke all their sessions
+router.post('/admins/:id/revoke', protect, adminOnly, async (req, res) => {
+  try {
+    const targetId = Number(req.params.id);
+    if (!Number.isInteger(targetId) || targetId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid user ID' });
+    }
+    const target = await getOne('SELECT id, email, role FROM users WHERE id = $1', [targetId]);
+    if (!target) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+    if (target.role === 'super_admin') {
+      return res.status(403).json({ success: false, message: 'Cannot revoke a super_admin account' });
+    }
+    await query("UPDATE users SET role = 'customer' WHERE id = $1", [targetId]);
+    await revokeAllUserSessions(targetId);
+    await logAdminAction(req, 'ADMIN_ROLE_REVOKED', 'user', targetId, { email: target.email });
+    logSecurityEvent(req, 'ADMIN_ROLE_REVOKED', {
+      userId: req.user.id,
+      email: req.user.email,
+      meta: { targetUserId: targetId, targetEmail: target.email },
+    });
+    res.json({ success: true, message: 'Administrator privileges revoked and active sessions invalidated' });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
