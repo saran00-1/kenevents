@@ -1,9 +1,24 @@
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import pool from '../config/db.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 export async function runMigrations() {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+
+    // 0. Bootstrap base schema on fresh/empty databases (e.g., new Render/Neon/Supabase DB)
+    const { rows: baseCheck } = await client.query(`SELECT to_regclass('public.users') AS tbl`);
+    if (!baseCheck[0]?.tbl) {
+      const schemaPath = path.join(__dirname, '..', 'database', 'schema.sql');
+      const schemaSql = fs.readFileSync(schemaPath, 'utf8');
+      await client.query(schemaSql);
+      console.log('   DB:  ✅ Base schema.sql initialized on empty database');
+    }
 
     // 1. Users table — support Google OAuth users, last login & super_admin role
     await client.query(`
