@@ -1,0 +1,393 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ═══════════════════════════════════════════════════════════
+   KENS EVENTS — MODERN MINIMAL LUXURY DESIGN TOKENS
+   Light: Warm Editorial Ivory · Dark: Deep Forest-Obsidian
+   ═══════════════════════════════════════════════════════════ */
+
+:root {
+  color-scheme: light;
+
+  /* Neutrals (~90% of viewport) */
+  --color-bg: #FAF8F4;
+  --color-bg-alt: #F2EFE8;
+  --color-surface: #FFFFFF;
+  --color-surface-elevated: #FFFFFF;
+  --color-ink: #1A1D1B;
+  --color-ink-secondary: #4B524D;
+  --color-ink-muted: #616862;
+  --color-border: #DDD9D0;
+  --color-border-strong: #9CA39E;
+
+  /* Brand Emerald */
+  --color-brand: #166A47;
+  --color-brand-deep: #0F4C33;
+  --color-brand-soft: #EEF4F0;
+  --color-brand-ink: #FFFFFF;
+
+  /* Champagne Gold Accent */
+  --color-gold-line: #B89B62; /* Hairlines & icons only on light bg */
+  --color-gold-text: #8A6D3B; /* WCAG AA readable gold text (4.57:1 on Ivory) */
+
+  /* Semantic */
+  --color-success: #166A47;
+  --color-success-bg: #EEF4F0;
+  --color-warning: #8F5E12;
+  --color-warning-bg: #F9F3E6;
+  --color-error: #9E2F2F;
+  --color-error-bg: #F9EFEF;
+  --color-info: #25546B;
+  --color-info-bg: #EDF3F6;
+
+  /* Elevation & Chrome */
+  --shadow-elevated: 0 8px 30px rgba(26, 29, 27, 0.08);
+  --chrome-glass: rgba(250, 248, 244, 0.88);
+  --scrim-overlay: rgba(16, 20, 18, 0.42);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --color-bg: #101412;
+  --color-bg-alt: #141916;
+  --color-surface: #171D1A;
+  --color-surface-elevated: #1E2622;
+  --color-ink: #F4F1EA;
+  --color-ink-secondary: #B9BEB9;
+  --color-ink-muted: #8E9690;
+  --color-border: #26302B;
+  --color-border-strong: #3E4D46;
+
+  /* Brand Emerald (luminous for dark surfaces) */
+  --color-brand: #56B88E;
+  --color-brand-deep: #6EC7A1;
+  --color-brand-soft: #162720;
+  --color-brand-ink: #101412;
+
+  /* Champagne Gold Accent (AAA readable on obsidian) */
+  --color-gold-line: #D1B883;
+  --color-gold-text: #D1B883;
+
+  /* Semantic */
+  --color-success: #56B88E;
+  --color-success-bg: #162720;
+  --color-warning: #E0AE5E;
+  --color-warning-bg: #282114;
+  --color-error: #E07A7A;
+  --color-error-bg: #2A1919;
+  --color-info: #78B2CC;
+  --color-info-bg: #152229;
+
+  --shadow-elevated: 0 12px 36px rgba(0, 0, 0, 0.45);
+  --chrome-glass: rgba(16, 20, 18, 0.88);
+  --scrim-overlay: rgba(0, 0, 0, 0.62);
+}
+
+/* ── Base Styles ────────────────────────────────────────── */
+@layer base {
+  * {
+    @apply box-border;
+    border-color: var(--color-border);
+  }
+
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--color-bg);
+    color: var(--color-ink);
+    font-family: Inter, 'Noto Sans Tamil', system-ui, -apple-system, sans-serif;
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-ink);
+    font-family: Inter, 'Noto Sans Tamil', system-ui, -apple-system, sans-serif;
+    line-height: 1.6;
+    overflow-x: clip;
+    margin: 0;
+    transition: background-color 250ms cubic-bezier(0.4, 0, 0.2, 1), color 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  #root {
+    min-height: 100dvh;
+    background-color: var(--color-bg);
+  }
+
+  h1, h2, h3 {
+    font-family: 'Cormorant Garamond', 'Noto Serif Tamil', Georgia, serif;
+    color: var(--color-ink);
+  }
+
+  h4, h5, h6 {
+    color: var(--color-ink);
+  }
+
+  a {
+    color: inherit;
+  }
+
+  /* Tamil script legibility adjustments */
+  html[lang='ta'] body {
+    line-height: 1.75;
+  }
+
+  html[lang='ta'] h1,
+  html[lang='ta'] h2,
+  html[lang='ta'] h3,
+  html[lang='ta'] h4 {
+    line-height: 1.38;
+    letter-spacing: 0em !important;
+  }
+
+  html[lang='ta'] .eyebrow-text {
+    text-transform: none;
+    letter-spacing: 0.02em;
+  }
+
+  /* Mandatory WCAG 2.2 AA Focus Ring */
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 3px;
+  }
+
+  /* Prevent iOS zoom on inputs */
+  input, select, textarea {
+    font-size: 16px;
+  }
+
+  @media (min-width: 768px) {
+    input, select, textarea {
+      font-size: 0.9375rem;
+    }
+  }
+
+  select option {
+    background-color: var(--color-surface);
+    color: var(--color-ink);
+  }
+
+  /* Numeric alignment for prices, dates & codes */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ── Component Primitives ───────────────────────────────── */
+@layer components {
+  .container-kens {
+    @apply mx-auto w-full max-w-[1280px] px-4 sm:px-6 lg:px-12;
+  }
+
+  .container-kens-wide {
+    @apply mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-12;
+  }
+
+  .container-kens-narrow {
+    @apply mx-auto w-full max-w-[820px] px-4 sm:px-6;
+  }
+
+  .section-kens {
+    @apply py-14 sm:py-20 lg:py-28;
+  }
+
+  .eyebrow-text {
+    @apply text-[11px] font-medium uppercase tracking-[0.14em];
+    color: var(--color-gold-text);
+  }
+
+  .chrome-frosted {
+    background-color: var(--chrome-glass);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+
+  /* Primary button — single focal action per view */
+  .btn-primary,
+  .btn-luxury {
+    @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[2px] px-7 py-3 text-sm font-medium tracking-[0.03em] transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50;
+    background-color: var(--color-brand);
+    color: var(--color-brand-ink);
+    border: 1px solid transparent;
+  }
+  .btn-primary:hover:not(:disabled),
+  .btn-luxury:hover:not(:disabled) {
+    background-color: var(--color-brand-deep);
+  }
+  .btn-primary:active:not(:disabled),
+  .btn-luxury:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  /* Secondary outline button */
+  .btn-secondary,
+  .btn-outline-luxury {
+    @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[2px] px-7 py-3 text-sm font-medium tracking-[0.03em] transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50;
+    background-color: transparent;
+    color: var(--color-ink);
+    border: 1px solid var(--color-border-strong);
+  }
+  .btn-secondary:hover:not(:disabled),
+  .btn-outline-luxury:hover:not(:disabled) {
+    border-color: var(--color-ink);
+    background-color: var(--color-bg-alt);
+  }
+  .btn-secondary:active:not(:disabled),
+  .btn-outline-luxury:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  /* Ghost editorial link */
+  .btn-editorial {
+    @apply inline-flex min-h-[44px] items-center gap-2 border-b pb-1 text-sm font-medium tracking-[0.03em] transition-colors duration-200;
+    border-color: var(--color-gold-line);
+    color: var(--color-ink);
+  }
+  .btn-editorial:hover {
+    border-color: var(--color-brand);
+    color: var(--color-brand);
+  }
+
+  /* Touch-safe icon button */
+  .icon-btn {
+    @apply inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors duration-200;
+    color: var(--color-ink-secondary);
+  }
+  .icon-btn:hover {
+    background-color: var(--color-bg-alt);
+    color: var(--color-ink);
+  }
+
+  /* Hairline Card (no drop shadow by default) */
+  .kens-card,
+  .luxury-card {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    transition: border-color 220ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .kens-card:hover,
+  .luxury-card:hover {
+    border-color: var(--color-border-strong);
+  }
+
+  /* Clean Flat Input */
+  .kens-input,
+  .input-luxury {
+    @apply w-full min-h-[48px] rounded-[2px] px-4 py-3 text-sm transition-colors duration-200;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    color: var(--color-ink);
+  }
+  .kens-input::placeholder,
+  .input-luxury::placeholder {
+    color: var(--color-ink-muted);
+  }
+  .kens-input:focus,
+  .input-luxury:focus {
+    outline: none;
+    border-color: var(--color-brand);
+    box-shadow: 0 0 0 2px var(--color-brand-soft);
+  }
+
+  .section-label {
+    @apply mb-3 inline-flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.14em];
+    color: var(--color-gold-text);
+  }
+
+  .section-title-luxury {
+    @apply font-serif text-3xl font-medium leading-tight sm:text-4xl lg:text-5xl;
+    color: var(--color-ink);
+  }
+
+  .gold-line {
+    height: 1px;
+    width: 48px;
+    background-color: var(--color-gold-line);
+    margin: 16px 0;
+  }
+
+  .gold-line-center {
+    height: 1px;
+    width: 48px;
+    background-color: var(--color-gold-line);
+    margin: 16px auto;
+  }
+
+  .gold-divider {
+    height: 1px;
+    background-color: var(--color-border);
+  }
+
+  /* Legacy section wrappers mapped cleanly to Kens Events theme */
+  .section-white { background-color: var(--color-surface); }
+  .section-cream { background-color: var(--color-bg); }
+  .section-cream2 { background-color: var(--color-bg-alt); }
+  .section-dark {
+    background-color: #101412;
+    color: #F4F1EA;
+  }
+}
+
+/* ── Utilities ──────────────────────────────────────────── */
+@layer utilities {
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .mb-mobile-nav {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+  @media (min-width: 1024px) {
+    .mb-mobile-nav {
+      padding-bottom: 0px;
+    }
+  }
+  .scrollbar-hide::-webkit-scrollbar { display: none; }
+  .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+}
+
+/* ── Matte Skeleton ─────────────────────────────────────── */
+@keyframes kensPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.52; }
+}
+.skeleton {
+  background-color: var(--color-bg-alt);
+  animation: kensPulse 1.6s ease-in-out infinite;
+}
+
+/* ── Minimal Scrollbar ──────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--color-bg); }
+::-webkit-scrollbar-thumb { background: var(--color-border-strong); border-radius: 9999px; }
+
+/* ── Swiper Dots ────────────────────────────────────────── */
+.swiper-pagination-bullet {
+  background: var(--color-ink-muted) !important;
+  opacity: 0.35 !important;
+}
+.swiper-pagination-bullet-active {
+  background: var(--color-brand) !important;
+  opacity: 1 !important;
+}
+
+/* ── Reduced Motion Support ─────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ── Print ──────────────────────────────────────────────── */
+@media print {
+  .no-print { display: none !important; }
+  body { background: #FFFFFF !important; color: #1A1D1B !important; }
+}

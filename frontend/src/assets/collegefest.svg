@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" fill="none">
+  <defs><linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#101018"/><stop offset="100%" stop-color="#0a0a0f"/></linearGradient></defs>
+  <rect width="800" height="600" fill="url(#g)"/>
+  <rect x="300" y="240" width="200" height="120" stroke="#c9a84c" stroke-width="2" fill="none" opacity="0.5"/>
+  <path d="M300 240 L400 180 L500 240" stroke="#f0d060" stroke-width="2" fill="none"/>
+  <text x="400" y="420" text-anchor="middle" fill="#c9a84c" font-family="Georgia,serif" font-size="30">College Fest</text>
+  <rect x="280" y="450" width="240" height="1" fill="#c9a84c" opacity="0.5"/>
+</svg>
