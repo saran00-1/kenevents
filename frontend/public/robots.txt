@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /admin-login
+Disallow: /retailer-dashboard
+Disallow: /retailer-login
+Disallow: /customer-dashboard
+Disallow: /checkout
+Disallow: /cart
+Disallow: /invoice
+
+# Update domain when custom .com/.in domain is connected
+Sitemap: https://kenevents.vercel.app/sitemap.xml
