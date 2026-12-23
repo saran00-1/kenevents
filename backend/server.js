@@ -152,15 +152,26 @@ app.use('/api/custom-orders', customOrderRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/reviews', reviewRoutes);
 
-// ── Health check ──────────────────────────────────────────────
-app.get('/api/health', async (_, res) => {
+// ── Root & Health check endpoints (public, no auth required) ──
+app.get('/', (_req, res) => {
+  res.json({
+    success: true,
+    message: 'Kens Events backend is running successfully',
+    status: 'online',
+  });
+});
+
+const healthHandler = async (_req, res) => {
   try {
     await pool.query('SELECT 1');
     res.json({ status: 'ok', db: 'connected' });
   } catch {
     res.status(500).json({ status: 'error', db: 'disconnected' });
   }
-});
+};
+
+app.get('/health', healthHandler);
+app.get('/api/health', healthHandler);
 
 // ── 404 ───────────────────────────────────────────────────────
 app.use((req, res) =>
