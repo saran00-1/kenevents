@@ -20,6 +20,43 @@ export async function runMigrations() {
       console.log('   DB:  ✅ Base schema.sql initialized on empty database');
     }
 
+    // 0b. Seed default services & gift products ONLY when tables are empty
+    const { rows: svcCount } = await client.query('SELECT COUNT(*)::int AS cnt FROM services');
+    if (svcCount[0]?.cnt === 0) {
+      await client.query(`
+        INSERT INTO services (title, category, description, price, price_unit, tags, is_active, sort_order)
+        VALUES
+          ('Wedding Planning & Decoration', 'Wedding',       'Complete wedding management including stage, floral, lighting, and coordination.', 50000, 'per event',   'wedding,decoration,stage',    TRUE, 1),
+          ('Birthday Party Setup',          'Birthday',      'Full birthday party with balloon decor, photo booth, DJ, and theming.',           8000,  'per event',   'birthday,balloon,dj',         TRUE, 2),
+          ('DJ & Sound System',             'DJ & Sound',    'Concert-grade audio, LED walls, laser shows, and professional DJ.',               8000,  'per event',   'dj,sound,lighting',           TRUE, 3),
+          ('Photography & Videography',     'Photography',   'Candid, traditional, drone, and cinematic event coverage.',                       12000, 'per event',   'photography,video,drone',     TRUE, 4),
+          ('Premium Catering',              'Catering',      'Multi-cuisine catering with live counters and professional staff.',               120,   'per plate',   'catering,food,veg,nonveg',    TRUE, 5),
+          ('Stage & Floral Decoration',     'Decoration',    'Custom stage with premium fresh flowers, LED backdrop, and theming.',             15000, 'per event',   'stage,flowers,backdrop',      TRUE, 6),
+          ('Makeup & Bridal Styling',       'Makeup',        'Professional bridal and party makeup using luxury brands.',                       4500,  'per session', 'makeup,bridal,styling',       TRUE, 7),
+          ('Chenda Melam',                  'Traditional',   'Traditional percussion ensemble for weddings and cultural events.',               5000,  'per event',   'chenda,traditional,cultural', TRUE, 8),
+          ('Event Anchoring',               'Entertainment', 'Professional bilingual anchors for all celebrations.',                            3000,  'per event',   'anchor,mc,bilingual',         TRUE, 9)
+      `);
+      console.log('   DB:  ✅ Default services seeded');
+    }
+
+    const { rows: prodCount } = await client.query('SELECT COUNT(*)::int AS cnt FROM products');
+    if (prodCount[0]?.cnt === 0) {
+      await client.query(`
+        INSERT INTO products (name, slug, category, description, price, stock, is_customizable, featured, is_active)
+        VALUES
+          ('Customized Photo Frame',  'customized-photo-frame',  'Photo Frames',  'Premium frame with custom photo and message.',         599,  50,  TRUE,  TRUE,  TRUE),
+          ('Custom Name Cushion',     'custom-name-cushion',     'Cushions',      'Soft cushion with personalised name or photo.',        499,  40,  TRUE,  TRUE,  TRUE),
+          ('Personalized Mug',        'personalized-mug',        'Mugs',          'Ceramic mug with custom photo or message.',            299,  100, TRUE,  TRUE,  TRUE),
+          ('Teddy Bear with Message', 'teddy-bear-message',      'Teddies',       'Giant premium teddy with custom embroidered message.', 1299, 20,  TRUE,  TRUE,  TRUE),
+          ('Photo Gift Hamper',       'photo-gift-hamper',       'Hampers',       'Curated hamper with frame, mug, cushion and more.',    1999, 15,  TRUE,  TRUE,  TRUE),
+          ('LED Name Frame',          'led-name-frame',          'LED Gifts',     'Beautiful LED frame with custom name or message.',     899,  25,  TRUE,  TRUE,  TRUE),
+          ('Chocolate Gift Box',      'chocolate-gift-box',      'Food Gifts',    'Premium chocolate assortment in a gift box.',          599,  60,  FALSE, FALSE, TRUE),
+          ('Wedding Return Gift Set', 'wedding-return-gift-set', 'Wedding Gifts', 'Elegant return gift set for weddings.',                399,  100, FALSE, TRUE,  TRUE)
+        ON CONFLICT (slug) DO NOTHING
+      `);
+      console.log('   DB:  ✅ Default gift products seeded');
+    }
+
     // 1. Users table — support Google OAuth users, last login & super_admin role
     await client.query(`
       ALTER TABLE users ADD COLUMN IF NOT EXISTS google_id VARCHAR(100);

@@ -11,7 +11,7 @@ export function hashToken(raw) {
 }
 
 export function isProduction() {
-  return process.env.NODE_ENV === 'production';
+  return process.env.NODE_ENV === 'production' || process.env.RENDER === 'true';
 }
 
 export function cookieOptions(httpOnly = true, maxAge = SESSION_TTL_MS) {
@@ -142,11 +142,13 @@ export async function findActiveSession(rawToken) {
 }
 
 export function ensureCsrfCookie(req, res, next) {
-  let csrfToken = req.cookies?.[CSRF_COOKIE_NAME];
-  if (!csrfToken) {
-    csrfToken = crypto.randomBytes(24).toString('base64url');
-    res.cookie(CSRF_COOKIE_NAME, csrfToken, cookieOptions(false, SESSION_TTL_MS));
+  if (!req.cookies?.[CSRF_COOKIE_NAME]) {
+    if (!req.csrfToken) {
+      req.csrfToken = crypto.randomBytes(24).toString('base64url');
+      res.cookie(CSRF_COOKIE_NAME, req.csrfToken, cookieOptions(false, SESSION_TTL_MS));
+    }
+  } else {
+    req.csrfToken = req.cookies[CSRF_COOKIE_NAME];
   }
-  req.csrfToken = csrfToken;
   next();
 }
