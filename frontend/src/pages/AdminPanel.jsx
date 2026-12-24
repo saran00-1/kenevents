@@ -21,6 +21,8 @@ import {
   AlertTriangle,
   Eye,
   Upload,
+  Image as ImageIcon,
+  RefreshCw,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
@@ -38,9 +40,23 @@ const imgUrl = (p) => {
 const ALLOWED_IMG_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const MAX_IMG_BYTES = 5 * 1024 * 1024;
 
-function SafeImg({ src, alt = '', className = 'h-full w-full object-cover' }) {
+function SafeImg({ src, alt = '', className = 'h-full w-full object-cover', fallbackLabel = '' }) {
   const [failed, setFailed] = useState(false);
-  if (!src || failed) return null;
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (!src || failed) {
+    return (
+      <div
+        className="flex h-full w-full flex-col items-center justify-center gap-0.5 text-ink-muted"
+        title={failed ? 'Image could not be loaded' : 'No image uploaded'}
+      >
+        <ImageIcon className="h-4 w-4 opacity-60" strokeWidth={1.35} />
+        {fallbackLabel && <span className="text-[8px] uppercase tracking-wider opacity-70">{fallbackLabel}</span>}
+      </div>
+    );
+  }
   return (
     <img
       src={imgUrl(src)}
@@ -111,6 +127,8 @@ export default function AdminPanel() {
 
   // Products
   const [products, setProducts] = useState([]);
+  const [prodLoading, setProdLoading] = useState(false);
+  const [prodError, setProdError] = useState('');
   const [prodPagination, setProdPagination] = useState({ total: 0, page: 1, pages: 1 });
   const [prodFilters, setProdFilters] = useState({ search: '', category: 'All', status: 'all', sort: 'newest', page: 1 });
   const [productModal, setProductModal] = useState(null); // null | { product }
@@ -200,7 +218,8 @@ export default function AdminPanel() {
   }, []);
 
   const loadProducts = useCallback(async (f = prodFilters) => {
-    setLoading(true);
+    setProdLoading(true);
+    setProdError('');
     try {
       const params = {
         page: f.page,
@@ -211,12 +230,14 @@ export default function AdminPanel() {
       if (f.search.trim()) params.search = f.search.trim();
       if (f.category !== 'All') params.category = f.category;
       const { data } = await api.get('/products/admin/all', { params });
-      setProducts(data.data || []);
-      setProdPagination(data.pagination || { total: 0, page: 1, pages: 1 });
+      setProducts(Array.isArray(data?.data) ? data.data : []);
+      setProdPagination(data?.pagination || { total: 0, page: 1, pages: 1 });
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to load products');
+      const msg = err.response?.data?.message || 'Could not load products from the server. Please retry.';
+      setProdError(msg);
+      toast.error(msg);
     } finally {
-      setLoading(false);
+      setProdLoading(false);
     }
   }, [prodFilters]);
 
@@ -937,10 +958,33 @@ export default function AdminPanel() {
                     </tr>
                   </thead>
                   <tbody className="divide-y" style={{ borderColor: 'var(--color-border)' }}>
-                    {products.length === 0 ? (
+                    {prodLoading ? (
                       <tr>
                         <td colSpan={7} className="px-5 py-14 text-center text-sm text-ink-muted">
-                          {loading ? 'Loading products…' : 'No products found. Click “Add gift” to create your first item.'}
+                          <span className="inline-flex items-center gap-2">
+                            <span className="h-4 w-4 animate-spin rounded-full border-2 border-line border-t-brand" />
+                            Loading products…
+                          </span>
+                        </td>
+                      </tr>
+                    ) : prodError ? (
+                      <tr>
+                        <td colSpan={7} className="px-5 py-12 text-center text-sm">
+                          <p className="text-status-error">{prodError}</p>
+                          <button
+                            type="button"
+                            onClick={() => loadProducts(prodFilters)}
+                            className="btn-secondary mt-3 min-h-[36px] gap-1.5 px-4 py-1 text-xs"
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" />
+                            Retry
+                          </button>
+                        </td>
+                      </tr>
+                    ) : products.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-5 py-14 text-center text-sm text-ink-muted">
+                          No products found. Click “Add gift” to create your first item.
                         </td>
                       </tr>
                     ) : (
@@ -1058,8 +1102,8 @@ export default function AdminPanel() {
               {categories.map((c) => (
                 <div key={c.id} className="flex flex-col rounded-[6px] border bg-surface p-5" style={{ borderColor: 'var(--color-border)' }}>
                   <div className="flex items-start gap-4">
-                    <div className="h-14 w-14 flex-shrink-0 overflow-hidden rounded-[4px] bg-canvas-alt">
-                      <SafeImg src={c.image} alt={c.name} />
+                    <div className="h-14 w-14 flex-shrink-0 overflow-hidden rounded-[4px] border bg-canvas-alt" style={{ borderColor: 'var(--color-border)' }}>
+                      <SafeImg src={c.image} alt={c.name} fallbackLabel="No img" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <h3 className="truncate font-serif text-xl font-medium text-ink">{c.name}</h3>
