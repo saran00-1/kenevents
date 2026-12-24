@@ -1376,12 +1376,40 @@ export default function AdminPanel() {
                   </div>
                 )}
               </div>
-              {(promo.title || promo.eyebrow) && (
-                <div className="rounded-[4px] border bg-canvas p-4" style={{ borderColor: 'var(--color-border)' }}>
-                  <p className="mb-1 text-[10px] uppercase tracking-[0.14em] text-ink-muted">Live preview</p>
-                  <p className="text-[11px] uppercase tracking-[0.12em] text-brand">{promo.eyebrow}</p>
-                  <p className="mt-1 font-serif text-xl font-medium text-ink">{promo.title}</p>
-                  {promo.subtitle && <p className="mt-1 text-xs text-ink-secondary">{promo.subtitle}</p>}
+              {(promo.title || promo.eyebrow || promo.image) && (
+                <div className="relative overflow-hidden rounded-[6px] border bg-[#101412]" style={{ borderColor: 'var(--color-border)' }}>
+                  {promo.image && (
+                    <img
+                      src={imgUrl(promo.image)}
+                      alt="Banner preview"
+                      className="absolute inset-0 h-full w-full object-cover object-center"
+                    />
+                  )}
+                  <div
+                    className="absolute inset-0"
+                    style={{
+                      background: promo.image
+                        ? 'linear-gradient(90deg, rgba(16,20,18,0.88) 0%, rgba(16,20,18,0.68) 60%, rgba(16,20,18,0.45) 100%)'
+                        : 'transparent',
+                    }}
+                  />
+                  <div className="relative z-10 p-5 sm:p-6">
+                    <p className="mb-1.5 text-[10px] uppercase tracking-[0.16em] text-white/60">Live customer preview</p>
+                    {promo.eyebrow && (
+                      <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#D1B883]">{promo.eyebrow}</p>
+                    )}
+                    {promo.title && (
+                      <p className="mt-1 font-serif text-2xl font-medium text-white">{promo.title}</p>
+                    )}
+                    {promo.subtitle && (
+                      <p className="mt-1 max-w-md text-xs text-white/85">{promo.subtitle}</p>
+                    )}
+                    {promo.ctaLabel && (
+                      <span className="mt-3 inline-block rounded-[2px] border border-white/70 bg-white/10 px-4 py-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-white">
+                        {promo.ctaLabel}
+                      </span>
+                    )}
+                  </div>
                 </div>
               )}
               <button type="submit" className="btn-primary">Save homepage banner</button>

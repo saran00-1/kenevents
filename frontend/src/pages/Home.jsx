@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { ArrowRight, ArrowUpRight, Calendar, Gift } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import api from '../api/axios';
+import { mediaUrl } from '../utils/mediaUrl';
 
 import weddingPhoto from '../assets/wedding.webp';
 import birthdayPhoto from '../assets/birthday.webp';
@@ -107,6 +108,7 @@ export default function Home() {
   const { lang, t } = useLanguage();
   const c = COPY[lang] || COPY.en;
   const [promoBanner, setPromoBanner] = useState(null);
+  const [bannerImgFailed, setBannerImgFailed] = useState(false);
 
   useEffect(() => {
     document.title = c.pageTitle;
@@ -116,6 +118,7 @@ export default function Home() {
     api.get('/homepage')
       .then(({ data }) => {
         if (data?.data?.promo_banner?.enabled && data.data.promo_banner.title) {
+          setBannerImgFailed(false);
           setPromoBanner(data.data.promo_banner);
         }
       })
@@ -290,7 +293,65 @@ export default function Home() {
   return (
     <div className="bg-canvas text-ink">
       {/* Live Admin-Controlled Promotional Banner */}
-      {promoBanner && (
+      {promoBanner && promoBanner.image && !bannerImgFailed ? (
+        <section
+          aria-label="Promotional banner"
+          className="relative overflow-hidden border-b bg-[#101412]"
+          style={{ borderColor: 'var(--color-border)' }}
+        >
+          <img
+            src={mediaUrl(promoBanner.image)}
+            alt={promoBanner.title || 'Kens Events promotion'}
+            onError={() => setBannerImgFailed(true)}
+            className="absolute inset-0 h-full w-full object-cover object-center"
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(90deg, rgba(16,20,18,0.88) 0%, rgba(16,20,18,0.68) 55%, rgba(16,20,18,0.45) 100%)',
+            }}
+          />
+          <div className="container-kens relative z-10 flex flex-col items-start justify-between gap-5 py-12 sm:py-16 md:flex-row md:items-center lg:py-20">
+            <div className="max-w-xl text-white">
+              {promoBanner.eyebrow && (
+                <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-[#D1B883]">
+                  {promoBanner.eyebrow}
+                </p>
+              )}
+              <h2 className="mt-2 font-serif text-3xl font-medium leading-tight text-white sm:text-4xl">
+                {promoBanner.title}
+              </h2>
+              {promoBanner.subtitle && (
+                <p className="mt-2.5 text-sm leading-relaxed text-white/85 sm:text-base">
+                  {promoBanner.subtitle}
+                </p>
+              )}
+            </div>
+            {promoBanner.ctaHref && (
+              /^https?:\/\//i.test(promoBanner.ctaHref) ? (
+                <a
+                  href={promoBanner.ctaHref}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-[44px] flex-shrink-0 items-center gap-2 rounded-[2px] border border-white/80 bg-white/10 px-6 py-2.5 text-xs font-medium uppercase tracking-[0.14em] text-white backdrop-blur-sm transition-colors hover:bg-white hover:text-[#101412]"
+                >
+                  {promoBanner.ctaLabel || 'Explore'}
+                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.6} />
+                </a>
+              ) : (
+                <Link
+                  to={promoBanner.ctaHref}
+                  className="inline-flex min-h-[44px] flex-shrink-0 items-center gap-2 rounded-[2px] border border-white/80 bg-white/10 px-6 py-2.5 text-xs font-medium uppercase tracking-[0.14em] text-white backdrop-blur-sm transition-colors hover:bg-white hover:text-[#101412]"
+                >
+                  {promoBanner.ctaLabel || 'Explore'}
+                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.6} />
+                </Link>
+              )
+            )}
+          </div>
+        </section>
+      ) : promoBanner ? (
         <div className="border-b bg-canvas-alt px-4 py-3 text-center" style={{ borderColor: 'var(--color-border)' }}>
           <div className="container-kens flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs sm:text-sm">
             {promoBanner.eyebrow && (
@@ -307,7 +368,7 @@ export default function Home() {
             )}
           </div>
         </div>
-      )}
+      ) : null}
 
       {/* ── 1. Split Cinematic Hero (Events + Gift Boutique Equal Spotlight) ── */}
       <section aria-label="Featured offerings" className="border-b" style={{ borderColor: 'var(--color-border)' }}>
