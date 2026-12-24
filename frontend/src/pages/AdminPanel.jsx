@@ -28,12 +28,29 @@ import { useAuth } from '../context/AuthContext';
 import ProductModal from '../components/admin/ProductModal';
 import KensLogo from '../components/KensLogo';
 
-const BACKEND = (import.meta.env.VITE_API_URL || '').replace(/\/api$/, '');
+const BACKEND = (import.meta.env.VITE_API_URL || '').replace(/\/api\/?$/, '').replace(/\/+$/, '');
 const imgUrl = (p) => {
   if (!p) return '';
-  if (p.startsWith('http://') || p.startsWith('https://')) return p;
-  return BACKEND + p;
+  if (p.startsWith('http://') || p.startsWith('https://') || p.startsWith('blob:') || p.startsWith('data:')) return p;
+  return BACKEND + (p.startsWith('/') ? p : `/${p}`);
 };
+
+const ALLOWED_IMG_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const MAX_IMG_BYTES = 5 * 1024 * 1024;
+
+function SafeImg({ src, alt = '', className = 'h-full w-full object-cover' }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) return null;
+  return (
+    <img
+      src={imgUrl(src)}
+      alt={alt}
+      className={className}
+      loading="lazy"
+      onError={() => setFailed(true)}
+    />
+  );
+}
 
 const TABS = [
   { id: 'dashboard', label: 'Dashboard', Icon: LayoutDashboard },
@@ -104,13 +121,14 @@ export default function AdminPanel() {
   // Categories
   const [categories, setCategories] = useState([]);
   const [catModal, setCatModal] = useState(null);
-  const [catForm, setCatForm] = useState({ name: '', description: '', is_visible: true, sort_order: 0, image: null });
+  const [catForm, setCatForm] = useState({ name: '', description: '', is_visible: true, sort_order: 0, image: null, existingImage: null, removeImage: false, previewUrl: '' });
 
   // Orders
   const [orders, setOrders] = useState([]);
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
   const [orderDetail, setOrderDetail] = useState(null);
+  const [trackingNote, setTrackingNote] = useState('');
 
   // Coupons
   const [coupons, setCoupons] = useState([]);
@@ -138,12 +156,16 @@ export default function AdminPanel() {
     subtitle: '',
     ctaLabel: 'Explore Boutique',
     ctaHref: '/shop',
+    image: '',
   });
+  const [uploadingBanner, setUploadingBanner] = useState(false);
 
   // Bookings, Reviews, Logs
   const [bookings, setBookings] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [logs, setLogs] = useState([]);
+  const [logSearch, setLogSearch] = useState('');
+  const [logActionFilter, setLogActionFilter] = useState('all');
 
   // Gift Cards & Group Gifts
   const [gcAdmin, setGcAdmin] = useState({ cards: [], redemptions: [], designs: [], config: { amounts: [250, 500, 1000, 2000], expiryDays: 365 } });
@@ -313,6 +335,74 @@ export default function AdminPanel() {
     }
   };
 
+  const toggleGiftCardStatus = async (card) => {
+    const nextStatus = card.status === 'active' ? 'disabled' : 'active';
+    try {
+      await api.patch(`/gift-cards/admin/${card.id}/status`, { status: nextStatus });
+      toast.success(`Gift card marked ${nextStatus}`);
+      loadGiftCardsAdmin();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not update gift card');
+    }
+  };
+
+  const handleReviewAction = async (id, action, payload) => {
+    try {
+      if (action === 'approve') await api.patch(`/reviews/${id}/approve`);
+      else if (action === 'reject') await api.patch(`/reviews/${id}/reject`);
+      else if (action === 'feature') await api.patch(`/reviews/${id}/feature`, payload);
+      else if (action === 'delete') await api.delete(`/reviews/${id}`);
+      toast.success('Review updated');
+      loadReviews();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Review update failed');
+    }
+  };
+
+  const handleBannerUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!ALLOWED_IMG_TYPES.includes(file.type)) {
+      toast.error('Only JPG, PNG, WebP, or GIF images are allowed.');
+      return;
+    }
+    if (file.size > MAX_IMG_BYTES) {
+      toast.error('Banner image must be 5 MB or smaller.');
+      return;
+    }
+    setUploadingBanner(true);
+    try {
+      const fd = new FormData();
+      fd.append('image', file);
+      const { data } = await api.post('/homepage/banner-upload', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setPromo((p) => ({ ...p, image: data.data.url }));
+      toast.success('Banner image uploaded — click Save to publish');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Banner upload failed');
+    } finally {
+      setUploadingBanner(false);
+    }
+  };
+
+  const handleCategoryFile = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!ALLOWED_IMG_TYPES.includes(file.type)) {
+      toast.error('Only JPG, PNG, WebP, or GIF images are allowed.');
+      return;
+    }
+    if (file.size > MAX_IMG_BYTES) {
+      toast.error('Category image must be 5 MB or smaller.');
+      return;
+    }
+    if (catForm.previewUrl) URL.revokeObjectURL(catForm.previewUrl);
+    setCatForm((f) => ({ ...f, image: file, removeImage: false, previewUrl: URL.createObjectURL(file) }));
+  };
+
   useEffect(() => {
     if (!isAdmin) return;
     loadCategories();
@@ -361,6 +451,9 @@ export default function AdminPanel() {
       } else if (deleteConfirm.type === 'coupon') {
         await api.delete(`/coupons/${deleteConfirm.id}`);
         loadCoupons();
+      } else if (deleteConfirm.type === 'review') {
+        await api.delete(`/reviews/${deleteConfirm.id}`);
+        loadReviews();
       }
       toast.success('Deleted');
     } catch (err) {
@@ -380,6 +473,7 @@ export default function AdminPanel() {
       fd.append('is_visible', String(catForm.is_visible));
       fd.append('sort_order', String(Number(catForm.sort_order) || 0));
       if (catForm.image) fd.append('image', catForm.image);
+      if (catForm.removeImage) fd.append('remove_image', 'true');
 
       if (catModal?.id) {
         await api.put(`/categories/${catModal.id}`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
@@ -388,6 +482,7 @@ export default function AdminPanel() {
         await api.post('/categories', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
         toast.success('Category created');
       }
+      if (catForm.previewUrl) URL.revokeObjectURL(catForm.previewUrl);
       setCatModal(null);
       loadCategories();
     } catch (err) {
@@ -423,10 +518,14 @@ export default function AdminPanel() {
     }
   };
 
-  const updateOrderStatus = async (orderId, status) => {
+  const updateOrderStatus = async (orderId, status, note = '') => {
     try {
-      await api.patch(`/orders/${orderId}/status`, { status });
+      await api.patch(`/orders/${orderId}/status`, {
+        status,
+        ...(note ? { tracking_note: note } : {}),
+      });
       toast.success(`Order marked ${status}`);
+      setTrackingNote('');
       loadOrders();
       if (orderDetail?.id === orderId) setOrderDetail((o) => ({ ...o, order_status: status }));
     } catch {
@@ -689,6 +788,75 @@ export default function AdminPanel() {
                   )}
                 </section>
               </div>
+              {/* Monthly Sales Chart + Best Sellers */}
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                <section className="rounded-[6px] border bg-surface p-5 lg:col-span-7" style={{ borderColor: 'var(--color-border)' }}>
+                  <div className="mb-4 flex items-center justify-between">
+                    <h2 className="font-serif text-xl font-medium text-ink">Monthly sales (last 6 months)</h2>
+                    <span className="text-xs text-ink-muted">Verified paid revenue</span>
+                  </div>
+                  {(dash?.monthlySales || []).length === 0 ? (
+                    <p className="py-10 text-center text-sm text-ink-muted">No sales data recorded yet.</p>
+                  ) : (
+                    (() => {
+                      const maxRev = Math.max(...dash.monthlySales.map((m) => Number(m.revenue || 0)), 1);
+                      return (
+                        <div className="flex h-44 items-end gap-3 pt-4">
+                          {dash.monthlySales.map((m) => {
+                            const pct = Math.max(4, Math.round((Number(m.revenue || 0) / maxRev) * 100));
+                            return (
+                              <div key={m.label} className="flex flex-1 flex-col items-center gap-2">
+                                <span className="text-[10px] text-ink-muted tabular-nums">
+                                  ₹{Number(m.revenue || 0).toLocaleString('en-IN')}
+                                </span>
+                                <div className="flex h-28 w-full items-end">
+                                  <div
+                                    className="w-full rounded-t-[3px] transition-all"
+                                    style={{ height: `${pct}%`, backgroundColor: 'var(--color-brand)' }}
+                                    title={`${m.label}: ₹${Number(m.revenue || 0).toLocaleString('en-IN')} (${m.orders} orders)`}
+                                  />
+                                </div>
+                                <span className="text-[10px] text-ink-secondary">{m.label.split(' ')[0]}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()
+                  )}
+                </section>
+
+                <section className="rounded-[6px] border bg-surface lg:col-span-5" style={{ borderColor: 'var(--color-border)' }}>
+                  <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: 'var(--color-border)' }}>
+                    <h2 className="font-serif text-xl font-medium text-ink">Best-selling products</h2>
+                    <button type="button" onClick={() => setTab('products')} className="text-xs font-medium text-brand underline">
+                      View all
+                    </button>
+                  </div>
+                  {(dash?.bestSellers || []).length === 0 ? (
+                    <p className="p-8 text-center text-sm text-ink-muted">No product sales yet.</p>
+                  ) : (
+                    <ul className="divide-y" style={{ borderColor: 'var(--color-border)' }}>
+                      {dash.bestSellers.map((p) => (
+                        <li key={p.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <div className="h-9 w-9 flex-shrink-0 overflow-hidden rounded-[2px] bg-canvas-alt">
+                              <SafeImg src={p.photo} alt={p.name} />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="truncate font-medium text-ink">{p.name}</p>
+                              <p className="text-xs text-ink-muted tabular-nums">{p.units_sold} sold</p>
+                            </div>
+                          </div>
+                          <span className="text-xs font-medium text-ink tabular-nums">
+                            ₹{Number(p.revenue || 0).toLocaleString('en-IN')}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              </div>
             </div>
           )}
 
@@ -781,7 +949,7 @@ export default function AdminPanel() {
                           <td className="px-5 py-3.5">
                             <div className="flex items-center gap-3">
                               <div className="h-12 w-10 flex-shrink-0 overflow-hidden rounded-[2px] bg-canvas-alt">
-                                {p.photo && <img src={imgUrl(p.photo)} alt={p.name} className="h-full w-full object-cover" />}
+                                <SafeImg src={p.photo} alt={p.name} />
                               </div>
                               <div className="min-w-0">
                                 <p className="truncate font-medium text-ink">{p.name}</p>
@@ -891,7 +1059,7 @@ export default function AdminPanel() {
                 <div key={c.id} className="flex flex-col rounded-[6px] border bg-surface p-5" style={{ borderColor: 'var(--color-border)' }}>
                   <div className="flex items-start gap-4">
                     <div className="h-14 w-14 flex-shrink-0 overflow-hidden rounded-[4px] bg-canvas-alt">
-                      {c.image && <img src={imgUrl(c.image)} alt={c.name} className="h-full w-full object-cover" />}
+                      <SafeImg src={c.image} alt={c.name} />
                     </div>
                     <div className="min-w-0 flex-1">
                       <h3 className="truncate font-serif text-xl font-medium text-ink">{c.name}</h3>
@@ -906,7 +1074,16 @@ export default function AdminPanel() {
                     <button
                       type="button"
                       onClick={() => {
-                        setCatForm({ name: c.name, description: c.description || '', is_visible: c.is_visible, sort_order: c.sort_order || 0, image: null });
+                        setCatForm({
+                          name: c.name,
+                          description: c.description || '',
+                          is_visible: c.is_visible,
+                          sort_order: c.sort_order || 0,
+                          image: null,
+                          existingImage: c.image || null,
+                          removeImage: false,
+                          previewUrl: '',
+                        });
                         setCatModal({ id: c.id });
                       }}
                       className="btn-secondary min-h-[34px] px-3 py-1 text-xs"
@@ -1048,14 +1225,36 @@ export default function AdminPanel() {
                           </button>
                         </td>
                         <td className="px-5 py-3.5 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setDeleteConfirm({ type: 'coupon', id: c.id, label: c.code })}
-                            className="icon-btn h-9 w-9 hover:text-status-error"
-                            aria-label={`Delete ${c.code}`}
-                          >
-                            <Trash2 className="h-4 w-4" strokeWidth={1.4} />
-                          </button>
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCouponForm({
+                                  code: c.code,
+                                  type: c.type,
+                                  value: c.value,
+                                  min_order: c.min_order || 0,
+                                  max_uses: c.max_uses || 100,
+                                  valid_from: String(c.valid_from || '').slice(0, 10) || new Date().toISOString().split('T')[0],
+                                  valid_until: String(c.valid_until || '').slice(0, 10),
+                                  is_active: Boolean(c.is_active),
+                                });
+                                setCouponModal({ id: c.id });
+                              }}
+                              className="icon-btn h-9 w-9"
+                              aria-label={`Edit ${c.code}`}
+                            >
+                              <Pencil className="h-4 w-4" strokeWidth={1.4} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteConfirm({ type: 'coupon', id: c.id, label: c.code })}
+                              className="icon-btn h-9 w-9 hover:text-status-error"
+                              aria-label={`Delete ${c.code}`}
+                            >
+                              <Trash2 className="h-4 w-4" strokeWidth={1.4} />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -1153,6 +1352,38 @@ export default function AdminPanel() {
                   <input value={promo.ctaHref} onChange={(e) => setPromo((p) => ({ ...p, ctaHref: e.target.value }))} className="kens-input" />
                 </div>
               </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-ink">Banner image (optional, max 5 MB)</label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="btn-secondary min-h-[40px] cursor-pointer px-4 py-1.5 text-xs">
+                    <Upload className="mr-1.5 h-4 w-4" />
+                    {uploadingBanner ? 'Uploading…' : promo.image ? 'Replace image' : 'Upload image'}
+                    <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={handleBannerUpload} disabled={uploadingBanner} />
+                  </label>
+                  {promo.image && (
+                    <button
+                      type="button"
+                      onClick={() => setPromo((p) => ({ ...p, image: '' }))}
+                      className="text-xs text-status-error underline"
+                    >
+                      Remove image
+                    </button>
+                  )}
+                </div>
+                {promo.image && (
+                  <div className="mt-3 h-36 w-full overflow-hidden rounded-[4px] border bg-canvas-alt" style={{ borderColor: 'var(--color-border)' }}>
+                    <SafeImg src={promo.image} alt="Banner preview" />
+                  </div>
+                )}
+              </div>
+              {(promo.title || promo.eyebrow) && (
+                <div className="rounded-[4px] border bg-canvas p-4" style={{ borderColor: 'var(--color-border)' }}>
+                  <p className="mb-1 text-[10px] uppercase tracking-[0.14em] text-ink-muted">Live preview</p>
+                  <p className="text-[11px] uppercase tracking-[0.12em] text-brand">{promo.eyebrow}</p>
+                  <p className="mt-1 font-serif text-xl font-medium text-ink">{promo.title}</p>
+                  {promo.subtitle && <p className="mt-1 text-xs text-ink-secondary">{promo.subtitle}</p>}
+                </div>
+              )}
               <button type="submit" className="btn-primary">Save homepage banner</button>
             </form>
           )}
@@ -1208,11 +1439,46 @@ export default function AdminPanel() {
               ) : (
                 reviews.map((r) => (
                   <div key={r.id} className="rounded-[6px] border bg-surface p-5" style={{ borderColor: 'var(--color-border)' }}>
-                    <div className="flex items-center justify-between">
-                      <p className="text-sm font-medium text-ink">{r.user_name || 'Customer'} · {r.rating}/5</p>
-                      <Badge text={r.is_approved ? 'Approved' : 'Pending'} tone={r.is_approved ? 'success' : 'warning'} />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-medium text-ink">
+                          {r.user_name || 'Customer'} · {r.rating}/5 {r.is_featured && <span className="ml-1.5 text-[11px] text-brand">★ Featured</span>}
+                        </p>
+                        {r.title && <p className="text-xs font-medium text-ink-secondary">{r.title}</p>}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Badge text={r.is_approved ? 'Approved' : 'Pending'} tone={r.is_approved ? 'success' : 'warning'} />
+                      </div>
                     </div>
                     {r.comment && <p className="mt-2 text-sm text-ink-secondary">{r.comment}</p>}
+                    <div className="mt-4 flex flex-wrap justify-end gap-2 border-t pt-3" style={{ borderColor: 'var(--color-border)' }}>
+                      {!r.is_approved && (
+                        <button type="button" onClick={() => handleReviewAction(r.id, 'approve')} className="btn-primary min-h-[32px] px-3 py-1 text-xs">
+                          Approve
+                        </button>
+                      )}
+                      {r.is_approved && (
+                        <button type="button" onClick={() => handleReviewAction(r.id, 'reject')} className="btn-secondary min-h-[32px] px-3 py-1 text-xs">
+                          Reject
+                        </button>
+                      )}
+                      {r.is_approved && (
+                        <button
+                          type="button"
+                          onClick={() => handleReviewAction(r.id, 'feature', { is_featured: !r.is_featured })}
+                          className="btn-secondary min-h-[32px] px-3 py-1 text-xs"
+                        >
+                          {r.is_featured ? 'Unfeature' : 'Feature'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setDeleteConfirm({ type: 'review', id: r.id, label: `review by ${r.user_name || 'Customer'}` })}
+                        className="btn-secondary min-h-[32px] px-3 py-1 text-xs text-status-error"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </div>
                 ))
               )}
@@ -1264,7 +1530,11 @@ export default function AdminPanel() {
                           <td className="px-4 py-3 text-xs"><p className="font-medium text-ink">{c.receiver_name}</p><p className="text-ink-muted">{c.receiver_email}</p></td>
                           <td className="px-4 py-3 tabular-nums">₹{Number(c.balance).toLocaleString('en-IN')} / ₹{Number(c.amount).toLocaleString('en-IN')}</td>
                           <td className="px-4 py-3"><Badge text={c.payment_status} tone={orderTone(c.payment_status)} /></td>
-                          <td className="px-4 py-3"><Badge text={c.status} tone={orderTone(c.status)} /></td>
+                          <td className="px-4 py-3">
+                            <button type="button" onClick={() => toggleGiftCardStatus(c)} title="Toggle active/disabled">
+                              <Badge text={c.status} tone={orderTone(c.status)} />
+                            </button>
+                          </td>
                           <td className="px-5 py-3 text-xs tabular-nums">{c.expires_at ? new Date(c.expires_at).toLocaleDateString('en-IN') : '—'}</td>
                         </tr>
                       ))
@@ -1338,27 +1608,62 @@ export default function AdminPanel() {
 
           {/* ── ACTIVITY LOGS ── */}
           {tab === 'logs' && (
-            <div className="overflow-x-auto rounded-[6px] border bg-surface" style={{ borderColor: 'var(--color-border)' }}>
-              <table className="w-full min-w-[640px] border-collapse text-left text-sm">
-                <thead className="border-b bg-canvas-alt text-[11px] font-medium uppercase tracking-[0.1em] text-ink-muted" style={{ borderColor: 'var(--color-border)' }}>
-                  <tr>
-                    <th className="px-5 py-3.5">Time</th>
-                    <th className="px-4 py-3.5">Admin</th>
-                    <th className="px-4 py-3.5">Action</th>
-                    <th className="px-5 py-3.5">Entity</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y" style={{ borderColor: 'var(--color-border)' }}>
-                  {logs.map((l) => (
-                    <tr key={l.id}>
-                      <td className="px-5 py-3 text-xs text-ink-muted tabular-nums">{new Date(l.created_at).toLocaleString('en-IN')}</td>
-                      <td className="px-4 py-3 text-xs">{l.admin_email || '—'}</td>
-                      <td className="px-4 py-3"><Badge text={l.action} tone="info" /></td>
-                      <td className="px-5 py-3 text-xs text-ink-secondary">{l.entity_type} {l.entity_id ? `#${l.entity_id}` : ''}</td>
-                    </tr>
+            <div className="space-y-4">
+              <div className="flex flex-col gap-3 rounded-[6px] border bg-surface p-4 sm:flex-row" style={{ borderColor: 'var(--color-border)' }}>
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+                  <input
+                    value={logSearch}
+                    onChange={(e) => setLogSearch(e.target.value)}
+                    placeholder="Search admin email, action, or entity…"
+                    className="kens-input min-h-[40px] py-1.5 pl-9"
+                  />
+                </div>
+                <select
+                  value={logActionFilter}
+                  onChange={(e) => setLogActionFilter(e.target.value)}
+                  className="kens-input min-h-[40px] w-auto py-1.5"
+                >
+                  <option value="all">All actions</option>
+                  {[...new Set(logs.map((l) => l.action).filter(Boolean))].map((act) => (
+                    <option key={act} value={act}>{act}</option>
                   ))}
-                </tbody>
-              </table>
+                </select>
+              </div>
+              <div className="overflow-x-auto rounded-[6px] border bg-surface" style={{ borderColor: 'var(--color-border)' }}>
+                <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+                  <thead className="border-b bg-canvas-alt text-[11px] font-medium uppercase tracking-[0.1em] text-ink-muted" style={{ borderColor: 'var(--color-border)' }}>
+                    <tr>
+                      <th className="px-5 py-3.5">Time</th>
+                      <th className="px-4 py-3.5">Admin</th>
+                      <th className="px-4 py-3.5">Action</th>
+                      <th className="px-5 py-3.5">Entity</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y" style={{ borderColor: 'var(--color-border)' }}>
+                    {logs
+                      .filter((l) => {
+                        if (logActionFilter !== 'all' && l.action !== logActionFilter) return false;
+                        if (!logSearch.trim()) return true;
+                        const q = logSearch.toLowerCase();
+                        return (
+                          String(l.admin_email || '').toLowerCase().includes(q) ||
+                          String(l.action || '').toLowerCase().includes(q) ||
+                          String(l.entity_type || '').toLowerCase().includes(q) ||
+                          String(l.entity_id || '').toLowerCase().includes(q)
+                        );
+                      })
+                      .map((l) => (
+                        <tr key={l.id}>
+                          <td className="px-5 py-3 text-xs text-ink-muted tabular-nums">{new Date(l.created_at).toLocaleString('en-IN')}</td>
+                          <td className="px-4 py-3 text-xs">{l.admin_email || '—'}</td>
+                          <td className="px-4 py-3"><Badge text={l.action} tone="info" /></td>
+                          <td className="px-5 py-3 text-xs text-ink-secondary">{l.entity_type} {l.entity_id ? `#${l.entity_id}` : ''}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </main>
@@ -1407,10 +1712,26 @@ export default function AdminPanel() {
             <h3 className="font-serif text-2xl font-medium text-ink">{catModal.id ? 'Edit category' : 'New category'}</h3>
             <input required value={catForm.name} onChange={(e) => setCatForm((f) => ({ ...f, name: e.target.value }))} placeholder="Category name" className="kens-input" />
             <textarea rows={2} value={catForm.description} onChange={(e) => setCatForm((f) => ({ ...f, description: e.target.value }))} placeholder="Description" className="kens-input resize-none" />
+            {(catForm.previewUrl || (catForm.existingImage && !catForm.removeImage)) && (
+              <div className="relative h-28 w-full overflow-hidden rounded-[4px] border bg-canvas-alt" style={{ borderColor: 'var(--color-border)' }}>
+                <SafeImg src={catForm.previewUrl || catForm.existingImage} alt="Category preview" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (catForm.previewUrl) URL.revokeObjectURL(catForm.previewUrl);
+                    setCatForm((f) => ({ ...f, image: null, previewUrl: '', removeImage: true }));
+                  }}
+                  aria-label="Remove category image"
+                  className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-white hover:bg-red-600"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
             <label className="flex cursor-pointer items-center gap-2 rounded-[4px] border border-dashed px-4 py-3 text-xs text-ink-secondary" style={{ borderColor: 'var(--color-border-strong)' }}>
               <Upload className="h-4 w-4" />
-              <span>{catForm.image ? catForm.image.name : 'Upload category image (optional)'}</span>
-              <input type="file" accept="image/*" className="hidden" onChange={(e) => setCatForm((f) => ({ ...f, image: e.target.files?.[0] || null }))} />
+              <span>{catForm.image ? catForm.image.name : 'Upload / replace category image (max 5 MB)'}</span>
+              <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={handleCategoryFile} />
             </label>
             <label className="flex items-center gap-2 text-xs text-ink">
               <input type="checkbox" checked={Boolean(catForm.is_visible)} onChange={(e) => setCatForm((f) => ({ ...f, is_visible: e.target.checked }))} className="h-4 w-4 accent-[#166A47]" />
@@ -1429,7 +1750,7 @@ export default function AdminPanel() {
         <div className="fixed inset-0 z-[80] flex items-center justify-center p-4" role="dialog" aria-modal="true">
           <button type="button" onClick={() => setCouponModal(null)} className="absolute inset-0 bg-black/50" />
           <form onSubmit={saveCoupon} className="relative z-10 w-full max-w-md space-y-4 rounded-[8px] border bg-surface p-6 shadow-elevated" style={{ borderColor: 'var(--color-border)' }}>
-            <h3 className="font-serif text-2xl font-medium text-ink">Create coupon</h3>
+            <h3 className="font-serif text-2xl font-medium text-ink">{couponModal.id ? 'Edit coupon' : 'Create coupon'}</h3>
             <input required value={couponForm.code} onChange={(e) => setCouponForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))} placeholder="Code e.g. WELCOME10" className="kens-input" />
             <div className="grid grid-cols-2 gap-3">
               <select value={couponForm.type} onChange={(e) => setCouponForm((f) => ({ ...f, type: e.target.value }))} className="kens-input">
@@ -1448,7 +1769,7 @@ export default function AdminPanel() {
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setCouponModal(null)} className="btn-secondary min-h-[40px] px-4 text-xs">Cancel</button>
-              <button type="submit" className="btn-primary min-h-[40px] px-4 text-xs">Create coupon</button>
+              <button type="submit" className="btn-primary min-h-[40px] px-4 text-xs">{couponModal.id ? 'Save changes' : 'Create coupon'}</button>
             </div>
           </form>
         </div>
@@ -1521,6 +1842,25 @@ export default function AdminPanel() {
               <div className="flex items-center justify-between text-xs text-ink-muted">
                 <span>Payment ({orderDetail.payment_method || 'cod'})</span>
                 <Badge text={orderDetail.payment_status} tone={orderTone(orderDetail.payment_status)} />
+              </div>
+              <div className="space-y-2 border-t pt-3" style={{ borderColor: 'var(--color-border)' }}>
+                <label className="block text-xs font-medium text-ink">Update tracking note</label>
+                <div className="flex gap-2">
+                  <input
+                    value={trackingNote}
+                    onChange={(e) => setTrackingNote(e.target.value)}
+                    placeholder="e.g. Dispatched via DTDC #..."
+                    className="kens-input min-h-[38px] flex-1 py-1 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => updateOrderStatus(orderDetail.id, orderDetail.order_status, trackingNote)}
+                    disabled={!trackingNote.trim()}
+                    className="btn-primary min-h-[38px] px-3 py-1 text-xs"
+                  >
+                    Save
+                  </button>
+                </div>
               </div>
             </div>
           </div>

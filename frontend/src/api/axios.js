@@ -20,6 +20,7 @@ function readCookie(name) {
 const api = axios.create({
   baseURL: (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '') + '/api',
   withCredentials: true,
+  timeout: 60000, // Allow Render free-tier cold start to complete cleanly
   headers: { 'Content-Type': 'application/json' },
 });
 

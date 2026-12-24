@@ -3,14 +3,14 @@ import { X, Upload, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../api/axios';
 
-const BACKEND = (import.meta.env.VITE_API_URL || '').replace(/\/api$/, '');
+const BACKEND = (import.meta.env.VITE_API_URL || '').replace(/\/api\/?$/, '').replace(/\/+$/, '');
 const MAX_SIZE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
 function resolveUrl(path) {
   if (!path) return '';
-  if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('blob:')) return path;
-  return BACKEND + path;
+  if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('blob:') || path.startsWith('data:')) return path;
+  return BACKEND + (path.startsWith('/') ? path : `/${path}`);
 }
 
 export default function ProductModal({ product, categories = [], onClose, onSaved }) {
@@ -296,7 +296,14 @@ export default function ProductModal({ product, categories = [], onClose, onSave
             <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
               {existingPhotos.map((url, idx) => (
                 <div key={url} className="group relative aspect-square overflow-hidden rounded-[4px] border bg-canvas-alt" style={{ borderColor: 'var(--color-border)' }}>
-                  <img src={resolveUrl(url)} alt={`Product ${idx + 1}`} className="h-full w-full object-cover" />
+                  <img
+                    src={resolveUrl(url)}
+                    alt={`Product ${idx + 1}`}
+                    className="h-full w-full object-cover"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
+                  />
                   {idx === 0 && (
                     <span className="absolute left-1.5 top-1.5 rounded-[2px] bg-black/70 px-1.5 py-0.5 text-[9px] font-medium text-white">
                       Cover

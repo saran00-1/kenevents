@@ -140,6 +140,11 @@ export async function runMigrations() {
       ALTER TABLE products ADD COLUMN IF NOT EXISTS bestseller BOOLEAN NOT NULL DEFAULT FALSE;
       ALTER TABLE products ADD COLUMN IF NOT EXISTS low_stock_threshold INT NOT NULL DEFAULT 5;
       ALTER TABLE products ADD COLUMN IF NOT EXISTS customization_fee NUMERIC(10,2) NOT NULL DEFAULT 0;
+      ALTER TABLE products ALTER COLUMN photo TYPE TEXT;
+      ALTER TABLE services ALTER COLUMN photo TYPE TEXT;
+      ALTER TABLE custom_orders ALTER COLUMN photo_url TYPE TEXT;
+      ALTER TABLE categories ALTER COLUMN image TYPE TEXT;
+      ALTER TABLE reviews ADD COLUMN IF NOT EXISTS is_featured BOOLEAN NOT NULL DEFAULT FALSE;
       CREATE INDEX IF NOT EXISTS idx_products_status ON products(status);
       CREATE INDEX IF NOT EXISTS idx_products_bestseller ON products(bestseller);
     `);

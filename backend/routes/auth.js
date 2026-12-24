@@ -40,17 +40,22 @@ router.get('/csrf', ensureCsrfCookie, (req, res) => {
 
 // POST /api/auth/google — Cryptographically verify Google ID token & issue HttpOnly server session
 router.post('/google', async (req, res) => {
+  let stage = 'init';
   try {
     const { credential } = req.body;
     if (!credential || typeof credential !== 'string') {
+      console.warn('[AUTH] Missing Google credential in request body');
+      logSecurityEvent(req, 'GOOGLE_LOGIN_MISSING_CREDENTIAL');
       return res.status(400).json({ success: false, message: 'Google credential token is required' });
     }
 
-    const expectedClientId = process.env.GOOGLE_CLIENT_ID || '';
+    const expectedClientId = String(process.env.GOOGLE_CLIENT_ID || '').trim();
     if (!expectedClientId) {
+      console.error('[AUTH] GOOGLE_CLIENT_ID is missing in server environment');
       return res.status(503).json({ success: false, message: 'Google OAuth is not configured on the server' });
     }
 
+    stage = 'google_verify';
     let payload;
     try {
       const ticket = await googleClient.verifyIdToken({
@@ -58,16 +63,38 @@ router.post('/google', async (req, res) => {
         audience: expectedClientId,
       });
       payload = ticket.getPayload();
-    } catch {
-      logSecurityEvent(req, 'GOOGLE_LOGIN_INVALID_TOKEN');
-      return res.status(401).json({ success: false, message: 'Invalid or expired Google credential' });
+    } catch (verifyErr) {
+      const msg = String(verifyErr?.message || '').toLowerCase();
+      let reason = 'INVALID_TOKEN';
+      if (msg.includes('wrong recipient') || msg.includes('audience')) reason = 'AUDIENCE_MISMATCH';
+      else if (msg.includes('expired') || msg.includes('too late')) reason = 'TOKEN_EXPIRED';
+      else if (msg.includes('issuer')) reason = 'INVALID_ISSUER';
+      console.warn(`[AUTH] Google token verification failed: reason=${reason}`);
+      logSecurityEvent(req, 'GOOGLE_LOGIN_INVALID_TOKEN', { meta: { reason } });
+      return res.status(401).json({
+        success: false,
+        message:
+          reason === 'AUDIENCE_MISMATCH'
+            ? 'Google OAuth client mismatch between frontend and backend.'
+            : reason === 'TOKEN_EXPIRED'
+            ? 'Google sign-in token expired. Please try again.'
+            : 'Invalid or expired Google credential',
+      });
+    }
+
+    if (!payload?.iss || !['https://accounts.google.com', 'accounts.google.com'].includes(payload.iss)) {
+      console.warn('[AUTH] Google token rejected: invalid issuer');
+      logSecurityEvent(req, 'GOOGLE_LOGIN_INVALID_ISSUER');
+      return res.status(401).json({ success: false, message: 'Invalid Google token issuer' });
     }
 
     if (!payload?.email || payload.email_verified !== true) {
+      console.warn('[AUTH] Google token rejected: unverified email');
       logSecurityEvent(req, 'GOOGLE_LOGIN_UNVERIFIED_EMAIL', { email: payload?.email || null });
       return res.status(401).json({ success: false, message: 'Google email is not verified' });
     }
 
+    stage = 'db_user';
     const email = String(payload.email).trim().toLowerCase();
     const isConfiguredAdmin = getAdminEmails().includes(email);
     let user = await getOne('SELECT * FROM users WHERE LOWER(email) = $1', [email]);
@@ -126,6 +153,7 @@ router.post('/google', async (req, res) => {
       user = rows[0];
     }
 
+    stage = 'session_create';
     // Rotate any existing session before issuing a fresh one
     const prevSid = req.cookies?.[SESSION_COOKIE_NAME];
     if (prevSid) await revokeServerSession(prevSid);
@@ -140,7 +168,8 @@ router.post('/google', async (req, res) => {
       csrfToken: session.csrfToken,
     });
   } catch (err) {
-    console.error('Google auth error:', err.message);
+    console.error(`[AUTH] Google auth failed at stage=${stage}:`, err?.code || err?.name || 'ERROR');
+    logSecurityEvent(req, 'GOOGLE_LOGIN_SERVER_ERROR', { meta: { stage, code: err?.code || null } });
     res.status(500).json({ success: false, message: 'Authentication service error' });
   }
 });

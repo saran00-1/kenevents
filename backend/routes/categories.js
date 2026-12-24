@@ -114,13 +114,42 @@ router.put('/:id', protect, adminOnly, upload.single('image'), verifyUploadedIma
   }
 });
 
-// DELETE /api/categories/:id — admin
+// DELETE /api/categories/:id — admin (prevents deleting categories containing active products unless reassigned)
 router.delete('/:id', protect, adminOnly, async (req, res) => {
   try {
     const existing = await getOne('SELECT * FROM categories WHERE id = $1', [req.params.id]);
     if (!existing) return res.status(404).json({ success: false, message: 'Category not found' });
+
+    const countRow = await getOne(
+      'SELECT COUNT(*)::int AS cnt FROM products WHERE is_active = TRUE AND LOWER(category) = LOWER($1)',
+      [existing.name]
+    );
+    const productCount = countRow?.cnt || 0;
+    const reassignTo = String(req.query.reassign_to || req.body?.reassign_to || '').trim();
+
+    if (productCount > 0) {
+      if (!reassignTo) {
+        return res.status(409).json({
+          success: false,
+          message: `Cannot delete "${existing.name}" because ${productCount} active product(s) belong to it. Reassign them to another category first.`,
+          productCount,
+        });
+      }
+      if (reassignTo.toLowerCase() === existing.name.toLowerCase()) {
+        return res.status(400).json({ success: false, message: 'Choose a different category to reassign products to.' });
+      }
+      await query(
+        'UPDATE products SET category = $1 WHERE is_active = TRUE AND LOWER(category) = LOWER($2)',
+        [reassignTo, existing.name]
+      );
+    }
+
     await query('DELETE FROM categories WHERE id = $1', [req.params.id]);
-    await logAdminAction(req, 'CATEGORY_DELETED', 'category', req.params.id, { name: existing.name });
+    await logAdminAction(req, 'CATEGORY_DELETED', 'category', req.params.id, {
+      name: existing.name,
+      reassignedTo: productCount > 0 ? reassignTo : null,
+      reassignedCount: productCount,
+    });
     res.json({ success: true, message: 'Category deleted' });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

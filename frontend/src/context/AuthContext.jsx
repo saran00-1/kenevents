@@ -86,7 +86,22 @@ export function AuthProvider({ children }) {
       if (!credential || typeof credential !== 'string') {
         return { success: false, message: 'Google did not return a valid credential.' };
       }
-      const { data } = await api.post('/auth/google', { credential });
+
+      const attempt = () => api.post('/auth/google', { credential });
+      let res;
+      try {
+        res = await attempt();
+      } catch (firstErr) {
+        // Retry once if the server was asleep (Render free-tier cold start / network hiccup)
+        if (!firstErr.response) {
+          await new Promise((r) => setTimeout(r, 1500));
+          res = await attempt();
+        } else {
+          throw firstErr;
+        }
+      }
+
+      const { data } = res;
       if (data?.success && data?.user) {
         if (data.csrfToken) setCsrfToken(data.csrfToken);
         setUser(data.user);
@@ -95,6 +110,12 @@ export function AuthProvider({ children }) {
       }
       return { success: false, message: data?.message || 'Google sign-in failed.' };
     } catch (err) {
+      if (!err.response) {
+        return {
+          success: false,
+          message: 'Server is waking up or unreachable. Please wait a few seconds and try again.',
+        };
+      }
       return {
         success: false,
         message: err.response?.data?.message || 'Could not verify Google sign-in with the server. Please try again.',

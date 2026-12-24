@@ -1,9 +1,24 @@
 import express from 'express';
 import { query, getOne } from '../config/db.js';
 import { protect, adminOnly } from '../middleware/auth.js';
+import { upload, verifyUploadedImages, uploadedFileUrl } from '../middleware/upload.js';
 import { logAdminAction } from '../utils/audit.js';
 
 const router = express.Router();
+
+// POST /api/homepage/banner-upload — admin persistent banner image upload
+router.post('/banner-upload', protect, adminOnly, upload.single('image'), verifyUploadedImages, async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Banner image file is required' });
+    }
+    const url = uploadedFileUrl(req.file);
+    await logAdminAction(req, 'BANNER_IMAGE_UPLOADED', 'homepage', 'promo_banner', { url });
+    res.status(201).json({ success: true, data: { url } });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
 
 // GET /api/homepage — public live settings + featured/bestseller products
 router.get('/', async (req, res) => {
@@ -53,6 +68,7 @@ router.put('/', protect, adminOnly, async (req, res) => {
       subtitle: String(promo_banner.subtitle || '').slice(0, 260),
       ctaLabel: String(promo_banner.ctaLabel || 'Explore Boutique').slice(0, 40),
       ctaHref: String(promo_banner.ctaHref || '/shop').slice(0, 120),
+      image: String(promo_banner.image || '').slice(0, 1000),
     };
     await query(
       `INSERT INTO homepage_settings (key, value, updated_at)

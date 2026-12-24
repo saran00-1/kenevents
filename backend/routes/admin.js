@@ -54,6 +54,30 @@ router.get('/dashboard', protect, adminOnly, async (req, res) => {
        ORDER BY b.created_at DESC LIMIT 5`
     );
 
+    const monthlySales = await query(
+      `SELECT TO_CHAR(DATE_TRUNC('month', created_at), 'Mon YYYY') AS label,
+              DATE_TRUNC('month', created_at) AS month_start,
+              COUNT(*)::int AS orders,
+              COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN final_amount ELSE 0 END), 0)::float AS revenue
+       FROM orders
+       WHERE created_at >= DATE_TRUNC('month', NOW()) - INTERVAL '5 months'
+       GROUP BY DATE_TRUNC('month', created_at)
+       ORDER BY month_start ASC`
+    );
+
+    const bestSellers = await query(
+      `SELECT p.id, p.name, p.category, p.photo, p.price,
+              COALESCE(SUM(oi.quantity), 0)::int AS units_sold,
+              COALESCE(SUM(oi.quantity * oi.price), 0)::float AS revenue
+       FROM order_items oi
+       JOIN orders o ON o.id = oi.order_id
+       JOIN products p ON p.id = oi.product_id
+       WHERE o.order_status <> 'cancelled'
+       GROUP BY p.id
+       ORDER BY units_sold DESC
+       LIMIT 5`
+    );
+
     res.json({
       success: true,
       data: {
@@ -74,6 +98,8 @@ router.get('/dashboard', protect, adminOnly, async (req, res) => {
         recentOrders,
         lowStockItems,
         recentBookings,
+        monthlySales,
+        bestSellers,
       },
     });
   } catch (err) {

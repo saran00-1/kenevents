@@ -64,7 +64,7 @@ export default function Shop() {
   const [zoomed, setZoomed] = useState(false);
   const [deliveryOpen, setDeliveryOpen] = useState(false);
 
-  const BACKEND = (import.meta.env.VITE_API_URL || '').replace(/\/api$/, '');
+  const BACKEND = (import.meta.env.VITE_API_URL || '').replace(/\/api\/?$/, '').replace(/\/+$/, '');
   const resolveMedia = (url) => {
     if (!url) return null;
     if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) return url;
